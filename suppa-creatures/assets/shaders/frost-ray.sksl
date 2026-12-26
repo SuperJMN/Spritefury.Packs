@@ -1,0 +1,112 @@
+uniform float width;
+uniform float height;
+uniform float originX;
+uniform float originY;
+uniform float destX;
+uniform float destY;
+uniform float progress;
+uniform float intensity;
+uniform float widthRatio;
+uniform float frostAmount;
+uniform float4 color;
+
+float hash21(float2 p)
+{
+    float3 p3 = fract(float3(p.x, p.y, p.x) * float3(0.1031, 0.11369, 0.13787));
+    p3 += dot(p3, p3.yzx + 19.19);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + float2(1.0, 0.0));
+    float c = hash21(i + float2(0.0, 1.0));
+    float d = hash21(i + float2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(float2 p)
+{
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++)
+    {
+        v += a * vnoise(p);
+        p = float2(p.x * 1.85 + p.y * 0.72, -p.x * 0.72 + p.y * 1.85);
+        a *= 0.5;
+    }
+    return v;
+}
+
+half4 main(float2 coord)
+{
+    float safeWidth = max(width, 1.0);
+    float safeHeight = max(height, 1.0);
+    float2 origin = float2(originX * safeWidth, originY * safeHeight);
+    float2 dest = float2(destX * safeWidth, destY * safeHeight);
+    float2 beam = dest - origin;
+    float beamLen = length(beam);
+    if (beamLen < 1.0 || intensity < 0.01) return half4(0.0);
+
+    float2 dir = beam / beamLen;
+    float2 perp = float2(-dir.y, dir.x);
+    float2 delta = coord - origin;
+    float alongPx = dot(delta, dir);
+    float acrossPx = dot(delta, perp);
+
+    float x = alongPx / beamLen;
+    float y = acrossPx / beamLen;
+    float p = clamp(progress, 0.0, 1.0);
+    float reach = mix(0.04, 1.08, smoothstep(0.0, 0.18, p));
+    float travelMask = smoothstep(-0.02, 0.02, x) * (1.0 - smoothstep(reach, reach + 0.06, x));
+    float envelope = smoothstep(0.0, 0.08, p) * (1.0 - smoothstep(0.82, 1.0, p));
+
+    float time = p * 8.0;
+    float shimmer = fbm(float2(x * 13.0 - time * 2.2, y * 24.0 + time * 0.8));
+    float waveringCenter = (shimmer - 0.5) * 0.024 * smoothstep(0.0, 0.35, x)
+        + sin(x * 18.0 - time * 4.3) * 0.006;
+    float dist = abs(y - waveringCenter);
+
+    float radius = max(widthRatio, 0.035);
+    float core = 1.0 - smoothstep(radius * 0.08, radius * 0.44, dist);
+    float aura = 1.0 - smoothstep(radius * 0.36, radius * 1.95, dist);
+    float outer = 1.0 - smoothstep(radius * 1.25, radius * 2.75, dist);
+    float ribbonDistance = abs(dist - radius * (0.95 + 0.22 * sin(x * 28.0 - time * 5.1)));
+    float ribbon = (1.0 - smoothstep(radius * 0.05, radius * 0.23, ribbonDistance)) * aura;
+
+    float frost = clamp(frostAmount, 0.0, 1.0);
+    float shardCells = hash21(floor(float2(x * 42.0 + time * 2.0, y * 96.0 - time)));
+    float shardBand = step(0.90 - frost * 0.12, shardCells) * (1.0 - smoothstep(radius * 0.28, radius * 2.10, dist));
+    float glint = shardBand * (0.55 + 0.45 * sin(time * 14.0 + x * 46.0 + shardCells * 6.28));
+
+    float2 targetDelta = (coord - dest) / min(safeWidth, safeHeight);
+    float targetDistance = length(targetDelta);
+    float targetEnvelope = smoothstep(0.16, 0.50, p) * (1.0 - smoothstep(0.84, 1.0, p)) * frost;
+    float targetBloom = (1.0 - smoothstep(0.05, 0.30, targetDistance)) * targetEnvelope;
+    float targetRingRadius = mix(0.03, 0.24, smoothstep(0.24, 0.76, p));
+    float targetRing = (1.0 - smoothstep(0.005, 0.025, abs(targetDistance - targetRingRadius))) * targetEnvelope;
+
+    float2 originDelta = (coord - origin) / min(safeWidth, safeHeight);
+    float originFlare = (1.0 - smoothstep(0.02, 0.17, length(originDelta)))
+        * (1.0 - smoothstep(0.14, 0.42, p));
+
+    float beamAlpha = (core * 0.95 + aura * 0.32 + outer * 0.18 + ribbon * 0.48 + glint * 0.85)
+        * travelMask * envelope * intensity;
+    beamAlpha += (targetBloom * 0.48 + targetRing * 0.72 + originFlare * 0.32) * intensity;
+    if (beamAlpha < 0.002) return half4(0.0);
+
+    float3 baseTint = mix(float3(0.36, 0.70, 1.0), color.rgb, color.a);
+    float3 frostWhite = float3(0.88, 0.97, 1.0);
+    float3 paleBlue = float3(0.55, 0.82, 1.0);
+    float3 electricBlue = float3(0.18, 0.55, 1.0);
+    float3 beamColor = mix(baseTint, electricBlue, outer * 0.35 + ribbon * 0.28);
+    beamColor = mix(beamColor, paleBlue, aura * 0.38);
+    beamColor = mix(beamColor, frostWhite, clamp(core + glint + targetRing, 0.0, 1.0) * 0.82);
+
+    float outAlpha = clamp(beamAlpha, 0.0, 1.0);
+    return half4(half3(beamColor) * half(outAlpha), half(outAlpha));
+}

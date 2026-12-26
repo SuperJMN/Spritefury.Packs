@@ -1,0 +1,93 @@
+uniform float width;
+uniform float height;
+uniform float originX;
+uniform float originY;
+uniform float destX;
+uniform float destY;
+uniform float progress;
+uniform float intensity;
+uniform float widthRatio;
+uniform float forkAmount;
+
+float hash21(float2 p)
+{
+    float3 p3 = fract(float3(p.x, p.y, p.x) * float3(0.1217, 0.1591, 0.1733));
+    p3 += dot(p3, p3.yzx + 21.21);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float segmentMask(float2 point, float2 a, float2 b, float radius)
+{
+    float2 pa = point - a;
+    float2 ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
+    float d = length(pa - ba * h);
+    return 1.0 - smoothstep(radius, radius * 2.6, d);
+}
+
+half4 main(float2 coord)
+{
+    float safeWidth = max(width, 1.0);
+    float safeHeight = max(height, 1.0);
+    float2 origin = float2(originX * safeWidth, originY * safeHeight);
+    float2 dest = float2(destX * safeWidth, destY * safeHeight);
+    float2 beam = dest - origin;
+    float beamLen = length(beam);
+    if (beamLen < 1.0 || intensity < 0.01)
+    {
+        return half4(0.0);
+    }
+
+    float2 dir = beam / beamLen;
+    float2 perp = float2(-dir.y, dir.x);
+    float p = clamp(progress, 0.0, 1.0);
+    float reach = mix(0.04, 1.04, smoothstep(0.0, 0.16, p));
+    float envelope = smoothstep(0.0, 0.06, p) * (1.0 - smoothstep(0.80, 1.0, p));
+    float pulse = 0.80 + 0.20 * sin(p * 72.0);
+
+    float mainRadius = max(widthRatio, 0.035) * beamLen;
+    float2 activeEnd = origin + beam * reach;
+    float mainLine = segmentMask(coord, origin, activeEnd, mainRadius * 0.38);
+    float outerLine = segmentMask(coord, origin, activeEnd, mainRadius * 1.25) * 0.28;
+
+    float fork = 0.0;
+    for (int i = 0; i < 8; i++)
+    {
+        float fi = float(i);
+        float t = 0.11 + fi * 0.105;
+        float enabled = step(t, reach);
+        float side = mix(-1.0, 1.0, step(0.5, hash21(float2(fi, 4.0))));
+        float jitter = hash21(float2(fi, floor(p * 18.0))) - 0.5;
+        float2 start = origin + beam * t + perp * jitter * beamLen * 0.025;
+        float branchLen = beamLen * mix(0.10, 0.20, hash21(float2(fi, 9.0))) * forkAmount;
+        float2 branchDir = normalize(dir * 0.32 + perp * side * (0.72 + hash21(float2(fi, 1.0)) * 0.35));
+        float2 mid = start + branchDir * branchLen * 0.62 + dir * beamLen * 0.025;
+        float2 end = start + branchDir * branchLen;
+        float branchRadius = mainRadius * mix(0.18, 0.34, hash21(float2(fi, 7.0)));
+        fork += segmentMask(coord, start, mid, branchRadius) * enabled;
+        fork += segmentMask(coord, mid, end, branchRadius * 0.72) * enabled * 0.75;
+    }
+
+    float2 targetDelta = (coord - dest) / min(safeWidth, safeHeight);
+    float targetDistance = length(targetDelta);
+    float targetRingRadius = mix(0.02, 0.18, smoothstep(0.20, 0.72, p));
+    float targetRing = (1.0 - smoothstep(0.004, 0.020, abs(targetDistance - targetRingRadius)))
+        * smoothstep(0.18, 0.48, p)
+        * (1.0 - smoothstep(0.78, 1.0, p));
+
+    float alpha = (mainLine * 0.96 + outerLine + fork * 0.62 + targetRing * 0.70) * envelope * pulse * intensity;
+    if (alpha < 0.002)
+    {
+        return half4(0.0);
+    }
+
+    float hot = clamp(mainLine + fork * 0.45 + targetRing, 0.0, 1.0);
+    float3 gold = float3(1.0, 0.88, 0.08);
+    float3 cyan = float3(0.25, 0.95, 1.0);
+    float3 white = float3(1.0, 1.0, 0.86);
+    float3 color = mix(gold, cyan, clamp(fork + outerLine, 0.0, 1.0) * 0.45);
+    color = mix(color, white, hot * 0.75);
+
+    float outAlpha = clamp(alpha, 0.0, 1.0);
+    return half4(half3(color) * half(outAlpha), half(outAlpha));
+}

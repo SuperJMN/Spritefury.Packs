@@ -1,0 +1,126 @@
+uniform float width;
+uniform float height;
+uniform float progress;
+uniform float intensity;
+
+float hash2(float2 p)
+{
+    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
+float vnoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+
+    float a = hash2(i);
+    float b = hash2(i + float2(1.0, 0.0));
+    float c = hash2(i + float2(0.0, 1.0));
+    float d = hash2(i + float2(1.0, 1.0));
+
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(float2 p)
+{
+    float value = 0.0;
+    float amplitude = 0.5;
+
+    for (int i = 0; i < 5; i++)
+    {
+        value += amplitude * vnoise(p);
+        p = float2(p.x * 1.7 + p.y * 1.2, -p.x * 1.2 + p.y * 1.7);
+        amplitude *= 0.5;
+    }
+
+    return value;
+}
+
+half4 main(float2 coord)
+{
+    float w = max(width, 1.0);
+    float h = max(height, 1.0);
+    float nx = coord.x / w;
+    float ny = coord.y / h;
+    float clampedProgress = clamp(progress, 0.0, 1.0);
+    float clampedIntensity = clamp(intensity, 0.0, 1.0);
+
+    if (clampedIntensity < 0.01 || clampedProgress < 0.01)
+    {
+        return half4(0.0);
+    }
+
+    float time = clampedProgress * 3.4;
+    float waveFront = mix(-0.15, 1.15, clampedProgress);
+    float edgeNoise = fbm(float2(ny * 4.0 + time * 0.5, time * 0.3)) * 0.12;
+    float waveLine = waveFront + edgeNoise;
+    float dist = waveLine - nx;
+
+    if (dist < -0.08)
+    {
+        return half4(0.0);
+    }
+
+    float waterMask = smoothstep(-0.02, 0.06, dist);
+    float2 np1 = float2(nx * 6.0 + time * 0.4, ny * 4.0 - time * 0.2);
+    float surf1 = fbm(np1);
+    float2 np2 = float2(nx * 10.0 - time * 0.6, ny * 8.0 + time * 0.3);
+    float surf2 = fbm(np2);
+    float surface = surf1 * 0.6 + surf2 * 0.4;
+
+    float3 deepBlue = float3(0.133, 0.4, 0.667);
+    float3 midBlue = float3(0.2, 0.5, 0.75);
+    float3 waterColor = mix(deepBlue, midBlue, surface * 0.6);
+    waterColor *= 1.0 - ny * 0.3;
+
+    float waterAlpha = waterMask * clampedIntensity * (0.55 + 0.15 * surface);
+
+    float foamZone = smoothstep(0.08, 0.0, dist) * smoothstep(-0.06, 0.0, dist);
+    float foamNoise = fbm(float2(nx * 14.0 + time * 1.5, ny * 10.0 - time * 0.8));
+    float foam = foamZone * (0.5 + 0.5 * foamNoise);
+    float foamAlpha = foam * clampedIntensity * 0.85;
+
+    float sprayZone = smoothstep(-0.08, -0.02, dist) * smoothstep(0.0, -0.04, dist);
+    float sprayNoise = fbm(float2(nx * 20.0 + time * 2.0, ny * 16.0));
+    float spray = sprayZone * step(0.55, sprayNoise) * 0.6;
+    float sprayAlpha = spray * clampedIntensity;
+
+    float ripple = fbm(float2(nx * 12.0 + time * 0.8, ny * 8.0 - time * 0.5));
+    float rippleHighlight = smoothstep(0.58, 0.65, ripple) * waterMask * 0.3;
+
+    float4 acc = float4(0.0);
+
+    if (waterAlpha > 0.002)
+    {
+        acc = float4(waterColor * waterAlpha, waterAlpha);
+    }
+
+    if (rippleHighlight > 0.002)
+    {
+        float3 highlightColor = float3(0.7, 0.85, 1.0);
+        float highlightAlpha = rippleHighlight * clampedIntensity;
+        acc = float4(highlightColor * highlightAlpha, highlightAlpha) + acc * (1.0 - highlightAlpha);
+    }
+
+    if (foamAlpha > 0.002)
+    {
+        float3 foamColor = float3(0.667, 0.867, 1.0);
+        acc = float4(foamColor * foamAlpha, foamAlpha) + acc * (1.0 - foamAlpha);
+    }
+
+    if (sprayAlpha > 0.002)
+    {
+        float3 sprayColor = float3(0.8, 0.92, 1.0);
+        acc = float4(sprayColor * sprayAlpha, sprayAlpha) + acc * (1.0 - sprayAlpha);
+    }
+
+    float outAlpha = acc.a;
+    if (outAlpha < 0.002)
+    {
+        return half4(0.0);
+    }
+
+    float3 outColor = acc.rgb / outAlpha;
+    return half4(half3(outColor), half(outAlpha));
+}

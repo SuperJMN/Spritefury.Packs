@@ -1,0 +1,55 @@
+{
+  "id": "suppa-creatures-tower",
+  "floors": [
+    {
+      "floor": 1,
+      "name": "Soft Meadow",
+      "backgroundAssetId": "tower-floor-00-verdant-meadow",
+      "steps": [
+        { "kind": "normal", "name": "Pocket Friends", "pool": [ "mochibun", "spriggle", "puddlefin" ] },
+        { "kind": "normal", "name": "Tiny Sparks", "pool": [ "mochibun", "emberkit", "frostnip" ] },
+        { "kind": "boss", "name": "Meadow Charmers", "pool": [ "mochibun", "spriggle", "emberkit" ] }
+      ]
+    },
+    {
+      "floor": 2,
+      "name": "Ripple Hearth",
+      "backgroundAssetId": "tower-floor-01-hive-royals",
+      "steps": [
+        { "kind": "normal", "name": "Foam Cubs", "pool": [ "puddlefin", "spriggle", "frostnip" ] },
+        { "kind": "normal", "name": "Candle Paws", "pool": [ "emberkit", "puddlefin", "mochibun" ] },
+        { "kind": "boss", "name": "Steam Pair", "pool": [ "puddlefin", "emberkit" ] }
+      ]
+    },
+    {
+      "floor": 3,
+      "name": "Storm Perch",
+      "backgroundAssetId": "tower-floor-02-elemental-path",
+      "steps": [
+        { "kind": "normal", "name": "Cloud Teasers", "pool": [ "nimbat", "frostnip", "puddlefin" ] },
+        { "kind": "elite", "name": "Static Fliers", "pool": [ "nimbat", "emberkit", "spriggle" ] },
+        { "kind": "boss", "name": "Nimbat Roost", "pool": [ "nimbat" ] }
+      ]
+    },
+    {
+      "floor": 4,
+      "name": "Bramble Gate",
+      "backgroundAssetId": "tower-floor-03-coastal-tide",
+      "steps": [
+        { "kind": "normal", "name": "Thorn Patrol", "pool": [ "thornjaw", "spriggle", "nimbat" ] },
+        { "kind": "elite", "name": "Night Roots", "pool": [ "thornjaw", "ironhowl", "frostnip" ] },
+        { "kind": "boss", "name": "Thornjaw Den", "pool": [ "thornjaw" ] }
+      ]
+    },
+    {
+      "floor": 5,
+      "name": "Cobalt Keep",
+      "backgroundAssetId": "tower-floor-04-sparking-quarry",
+      "steps": [
+        { "kind": "elite", "name": "Steel Howlers", "pool": [ "ironhowl", "thornjaw", "nimbat" ] },
+        { "kind": "elite", "name": "Moonlit Pack", "pool": [ "ironhowl", "frostnip", "emberkit" ] },
+        { "kind": "boss", "name": "Ironhowl Alpha", "pool": [ "ironhowl" ] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+uniform float width;
+uniform float height;
+uniform float progress;
+uniform float intensity;
+uniform float twistStrength;
+uniform float tintR;
+uniform float tintG;
+uniform float tintB;
+uniform float seed;
+
+float hash21(float2 p)
+{
+    float3 p3 = fract(float3(p.x, p.y, p.x) * float3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + float2(1.0, 0.0));
+    float c = hash21(i + float2(0.0, 1.0));
+    float d = hash21(i + float2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(float2 p)
+{
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++)
+    {
+        v += a * vnoise(p);
+        p = float2(p.x * 1.6 + p.y * 1.2, -p.x * 1.2 + p.y * 1.6);
+        a *= 0.5;
+    }
+    return v;
+}
+
+half4 main(float2 coord)
+{
+    float2 center = float2(width * 0.5, height * 0.5);
+    float radius = min(width, height) * 0.3;
+    float2 delta = coord - center;
+    float dist = length(delta);
+
+    if (dist > radius * 1.6) return half4(0);
+    if (intensity < 0.01) return half4(0);
+
+    float normDist = dist / max(radius, 1.0);
+    float angle = atan(delta.y, delta.x);
+    float time = progress * 10.0 + seed * 3.7;
+    float twistFactor = smoothstep(1.2, 0.0, normDist);
+    float twistAngle = twistFactor * twistStrength * sin(time * 0.7);
+    float rotatedAngle = angle + twistAngle + time * 0.4;
+    float breath = 1.0 + 0.06 * sin(time * 1.3);
+    float effectiveDist = normDist / breath;
+    float2 twisted = float2(cos(rotatedAngle), sin(rotatedAngle)) * effectiveDist;
+
+    float n1 = fbm(twisted * 4.5 + float2(time * 0.25, time * 0.15));
+    float n2 = fbm(twisted * 8.0 - float2(time * 0.35, -time * 0.2) + float2(77.0, 33.0));
+    float n3 = fbm(twisted * 2.5 + float2(-time * 0.1, time * 0.3) + float2(200.0, 150.0));
+    float pattern = n1 * 0.45 + n2 * 0.35 + n3 * 0.20;
+    float spiralBand = sin(rotatedAngle * 3.0 + effectiveDist * 12.0 - time * 2.0) * 0.5 + 0.5;
+    pattern = mix(pattern, spiralBand, 0.3 * twistFactor);
+
+    float edgeMask = smoothstep(1.1, 0.65, effectiveDist);
+    float core = smoothstep(0.55, 0.0, effectiveDist);
+    core *= core;
+    float ring = smoothstep(0.3, 0.6, effectiveDist) * smoothstep(1.0, 0.7, effectiveDist);
+    float outerGlow = smoothstep(1.5, 0.9, effectiveDist) * 0.25;
+
+    half3 darkBase = half3(half(tintR * 0.1), half(tintG * 0.1), half(tintB * 0.1));
+    half3 midColor = half3(half(tintR * 0.6), half(tintG * 0.6), half(tintB * 0.6));
+    half3 brightColor = half3(half(tintR), half(tintG), half(tintB));
+    half3 coreColor = half3(
+        half(min(tintR + 0.5, 1.0)),
+        half(min(tintG + 0.5, 1.0)),
+        half(min(tintB + 0.5, 1.0)));
+
+    half3 col = darkBase;
+    col = mix(col, midColor, half(pattern * edgeMask));
+    col = mix(col, brightColor, half(ring * pattern * 0.8));
+    col = mix(col, coreColor, half(core * 0.7));
+    col *= half(1.0 + core * 0.6);
+
+    float alpha = max(edgeMask * pattern * 0.85 + core * 0.5, outerGlow);
+    alpha = min(alpha * intensity, 1.0);
+    return half4(col * half(alpha), half(alpha));
+}
